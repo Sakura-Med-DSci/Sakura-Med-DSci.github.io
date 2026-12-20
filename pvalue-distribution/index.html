@@ -61,7 +61,8 @@
     <div class="controls">
       <div class="ctl">
         <label>効果量（Cohen's d）<span class="val" id="dVal">0.50</span></label>
-        <input type="range" id="dSlider" min="0" max="1.5" step="0.05" value="0.5">
+        <input type="range" id="dSlider" min="0" max="200" step="1" value="126">
+        <div style="font-size:0.8rem;color:#888;">目盛りは小さい値ほど細かく動かせます（最大 1.00）</div>
         <div class="presets">
           <button data-d="0">効果なし（d = 0）</button>
           <button data-d="0.2">小さい（0.2）</button>
@@ -254,7 +255,7 @@
 
   var timer = null;
   function update() {
-    var d = parseFloat(dSlider.value);
+    var d = Math.pow(parseFloat(dSlider.value) / 200, 1.5);
     var n = parseInt(nSlider.value, 10);
     dVal.textContent = d.toFixed(2);
     nVal.textContent = n;
@@ -274,7 +275,7 @@
   dSlider.addEventListener('input', schedule);
   nSlider.addEventListener('input', schedule);
   document.querySelectorAll('.presets button').forEach(function (b) {
-    b.addEventListener('click', function () { dSlider.value = b.dataset.d; update(); });
+    b.addEventListener('click', function () { dSlider.value = Math.round(200 * Math.pow(parseFloat(b.dataset.d), 2 / 3)); update(); });
   });
   document.getElementById('rerun').addEventListener('click', update);
   update();
