@@ -72,7 +72,8 @@
       </div>
       <div class="ctl">
         <label>サンプルサイズ（1群あたりの n）<span class="val" id="nVal">64</span></label>
-        <input type="range" id="nSlider" min="10" max="500" step="2" value="64">
+        <input type="range" id="nSlider" min="0" max="200" step="1" value="95">
+        <div style="font-size:0.8rem;color:#888;">目盛りは小さい n ほど細かく動かせます（10〜500）</div>
       </div>
     </div>
 
@@ -91,7 +92,7 @@
   <div class="card howto">
     <h2>読み方</h2>
     <ul>
-      <li><strong>効果なし（d = 0）にすると、グラフは平らになります。</strong>帰無仮説が正しいとき、p値は0から1まで一様に散らばります。p = 0.03 も p = 0.87 も、同じ確率で出ます。</li>
+      <li><strong>効果なし（d = 0）にすると、グラフは平らになります。</strong>帰無仮説が正しいとき、p値は0から1まで一様に散らばります。0以上0.05未満の区間にも、0.85以上0.90未満の区間にも、同じ割合（約5％）ずつ入ります。</li>
       <li><strong>効果があると、分布は左（小さいp）へ偏ります。</strong>その偏り具合を決めるのが、効果量とサンプルサイズです。ピンク色の部分（p &lt; 0.05）の面積が、そのまま検出力です。</li>
       <li><strong>検出力が低いと、効果があっても大半の研究は「有意でない」結果になります。</strong>たとえば d = 0.2・n = 30 では、p &lt; 0.05 になるのは1割強しかありません。「有意差なし」は「差がない」こととは別、という話はここから来ます。</li>
     </ul>
@@ -256,7 +257,7 @@
   var timer = null;
   function update() {
     var d = Math.pow(parseFloat(dSlider.value) / 200, 1.5);
-    var n = parseInt(nSlider.value, 10);
+    var n = Math.round(10 * Math.pow(50, parseFloat(nSlider.value) / 200));
     dVal.textContent = d.toFixed(2);
     nVal.textContent = n;
     document.querySelectorAll('.presets button').forEach(function (b) {
