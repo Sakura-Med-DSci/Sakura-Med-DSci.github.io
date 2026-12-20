@@ -257,7 +257,8 @@
   var timer = null;
   function update() {
     var d = Math.pow(parseFloat(dSlider.value) / 200, 1.5);
-    var n = Math.round(10 * Math.pow(50, parseFloat(nSlider.value) / 200));
+    var NVALS = [10,13,16,20,25,32,40,50,64,80,100,128,160,200,250,320,400,500];
+    var n = NVALS[Math.round(parseFloat(nSlider.value) / 200 * (NVALS.length - 1))];
     dVal.textContent = d.toFixed(2);
     nVal.textContent = n;
     document.querySelectorAll('.presets button').forEach(function (b) {
