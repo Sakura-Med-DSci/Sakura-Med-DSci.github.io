@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>p値の分布を触ってみる｜さくら🌸医療データサイエンス</title>
+<meta name="description" content="効果量とサンプルサイズのスライダーを動かすと、p値の散らばりと検出力がその場で変わる対話型シミュレーション。">
+<meta property="og:title" content="p値の分布を触ってみる">
+<meta property="og:description" content="効果量とサンプルサイズを変えて、p値の分布と検出力を触って確かめられます。">
+<meta property="og:type" content="website">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif;
+    background: #fdf7f9;
+    color: #333;
+    line-height: 1.7;
+    padding: 24px 16px 48px;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 1.45rem; color: #b5446e; margin-bottom: 6px; }
+  .lead { font-size: 0.95rem; color: #555; margin-bottom: 20px; }
+  .card {
+    background: #fff;
+    border: 1px solid #f0d9e2;
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 16px;
+    box-shadow: 0 1px 4px rgba(181, 68, 110, 0.06);
+  }
+  .controls { display: grid; gap: 18px; }
+  .ctl label { display: flex; justify-content: space-between; font-weight: 600; font-size: 0.95rem; margin-bottom: 6px; }
+  .ctl label .val { color: #b5446e; font-variant-numeric: tabular-nums; }
+  input[type="range"] { width: 100%; accent-color: #e56b9f; height: 28px; }
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+  .presets button, .rerun {
+    border: 1px solid #e56b9f; background: #fff; color: #b5446e;
+    border-radius: 999px; padding: 6px 14px; font-size: 0.85rem; cursor: pointer;
+  }
+  .presets button:hover, .rerun:hover { background: #fdeef4; }
+  .presets button.active { background: #e56b9f; color: #fff; }
+  canvas { width: 100%; height: auto; display: block; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
+  .stat { background: #fdf0f5; border-radius: 10px; padding: 12px; text-align: center; }
+  .stat .num { font-size: 1.5rem; font-weight: 700; color: #b5446e; font-variant-numeric: tabular-nums; }
+  .stat .cap { font-size: 0.8rem; color: #666; }
+  .howto h2, .note h2 { font-size: 1.05rem; color: #b5446e; margin-bottom: 8px; }
+  .howto ul { padding-left: 1.2em; font-size: 0.92rem; }
+  .howto li { margin-bottom: 6px; }
+  .note p { font-size: 0.88rem; color: #555; }
+  .rerun-row { text-align: right; margin-top: 10px; }
+  @media (max-width: 560px) { .stats { grid-template-columns: 1fr 1fr 1fr; gap: 8px; } .stat .num { font-size: 1.15rem; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>p値の分布を触ってみる</h1>
+  <p class="lead">「同じ研究を何度も繰り返したら、p値はどう散らばるか」を、スライダーで動かして確かめる道具です。2群の平均差を両側t検定で調べる研究を想定し、20,000回のシミュレーションで描いています。</p>
+
+  <div class="card">
+    <div class="controls">
+      <div class="ctl">
+        <label>効果量（Cohen's d）<span class="val" id="dVal">0.50</span></label>
+        <input type="range" id="dSlider" min="0" max="1.5" step="0.05" value="0.5">
+        <div class="presets">
+          <button data-d="0">効果なし（d = 0）</button>
+          <button data-d="0.2">小さい（0.2）</button>
+          <button data-d="0.5" class="active">中くらい（0.5）</button>
+          <button data-d="0.8">大きい（0.8）</button>
+        </div>
+      </div>
+      <div class="ctl">
+        <label>サンプルサイズ（1群あたりの n）<span class="val" id="nVal">64</span></label>
+        <input type="range" id="nSlider" min="10" max="500" step="2" value="64">
+      </div>
+    </div>
+
+    <div style="margin-top:18px;">
+      <canvas id="chart" width="700" height="380"></canvas>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="num" id="power">–</div><div class="cap">p &lt; 0.05 になる割合<br>（＝検出力）</div></div>
+      <div class="stat"><div class="num" id="medianP">–</div><div class="cap">p値の中央値</div></div>
+      <div class="stat"><div class="num" id="pUnder01">–</div><div class="cap">p &lt; 0.01 になる割合</div></div>
+    </div>
+    <div class="rerun-row"><button class="rerun" id="rerun">もう一度シミュレーション</button></div>
+  </div>
+
+  <div class="card howto">
+    <h2>読み方</h2>
+    <ul>
+      <li><strong>効果なし（d = 0）にすると、グラフは平らになります。</strong>帰無仮説が正しいとき、p値は0から1まで一様に散らばります。p = 0.03 も p = 0.87 も、同じ確率で出ます。</li>
+      <li><strong>効果があると、分布は左（小さいp）へ偏ります。</strong>その偏り具合を決めるのが、効果量とサンプルサイズです。ピンク色の部分（p &lt; 0.05）の面積が、そのまま検出力です。</li>
+      <li><strong>検出力が低いと、効果があっても大半の研究は「有意でない」結果になります。</strong>たとえば d = 0.2・n = 30 では、p &lt; 0.05 になるのは1割強しかありません。「有意差なし」は「差がない」こととは別、という話はここから来ます。</li>
+    </ul>
+  </div>
+
+  <div class="card note">
+    <h2>この道具について</h2>
+    <p>2群のt検定（等分散・両側、有意水準0.05）を想定し、非心t分布からのシミュレーションでp値の分布を描いています。海外の解説サイト R Psychologist（Kristoffer Magnusson）の可視化に着想を得て、日本語で自作したものです。関連記事：note「p値を『1点』でなく『曲線』で読む」「スライダーを動かすと、p値の正体が見えてくる」。</p>
+  </div>
+</div>
+
+<script>
+(function () {
+  // ---- random helpers ----
+  function randn() {
+    var u = 0, v = 0;
+    while (u === 0) u = Math.random();
+    while (v === 0) v = Math.random();
+    return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+  }
+  // gamma sampler (Marsaglia–Tsang), shape k, scale 1
+  function randGamma(k) {
+    if (k < 1) {
+      var u = Math.random();
+      return randGamma(k + 1) * Math.pow(u, 1 / k);
+    }
+    var d = k - 1 / 3, c = 1 / Math.sqrt(9 * k), x, v, u2;
+    while (true) {
+      x = randn();
+      v = 1 + c * x;
+      if (v <= 0) continue;
+      v = v * v * v;
+      u2 = Math.random();
+      if (u2 < 1 - 0.0331 * (x * x) * (x * x)) return d * v;
+      if (Math.log(u2) < 0.5 * x * x + d * (1 - v + Math.log(v))) return d * v;
+    }
+  }
+  // ---- incomplete beta (Numerical Recipes) ----
+  function betacf(a, b, x) {
+    var MAXIT = 200, EPS = 3e-12, FPMIN = 1e-300;
+    var qab = a + b, qap = a + 1, qam = a - 1;
+    var c = 1, d = 1 - qab * x / qap;
+    if (Math.abs(d) < FPMIN) d = FPMIN;
+    d = 1 / d;
+    var h = d, m, m2, aa, del;
+    for (m = 1; m <= MAXIT; m++) {
+      m2 = 2 * m;
+      aa = m * (b - m) * x / ((qam + m2) * (a + m2));
+      d = 1 + aa * d; if (Math.abs(d) < FPMIN) d = FPMIN;
+      c = 1 + aa / c; if (Math.abs(c) < FPMIN) c = FPMIN;
+      d = 1 / d; h *= d * c;
+      aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
+      d = 1 + aa * d; if (Math.abs(d) < FPMIN) d = FPMIN;
+      c = 1 + aa / c; if (Math.abs(c) < FPMIN) c = FPMIN;
+      d = 1 / d; del = d * c; h *= del;
+      if (Math.abs(del - 1) < EPS) break;
+    }
+    return h;
+  }
+  function betainc(x, a, b) {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    var bt = Math.exp(lgamma(a + b) - lgamma(a) - lgamma(b)
+      + a * Math.log(x) + b * Math.log(1 - x));
+    if (x < (a + 1) / (a + b + 2)) return bt * betacf(a, b, x) / a;
+    return 1 - bt * betacf(b, a, 1 - x) / b;
+  }
+  function lgamma(x) {
+    var cof = [76.18009172947146, -86.50532032941677, 24.01409824083091,
+      -1.231739572450155, 0.001208650973866179, -0.0005395239384953];
+    var y = x, tmp = x + 5.5;
+    tmp -= (x + 0.5) * Math.log(tmp);
+    var ser = 1.000000000190015, j;
+    for (j = 0; j < 6; j++) ser += cof[j] / ++y;
+    return -tmp + Math.log(2.5066282746310005 * ser / x);
+  }
+  // two-sided p-value for t statistic
+  function pFromT(t, df) {
+    var x = df / (df + t * t);
+    return betainc(x, df / 2, 0.5);
+  }
+
+  var N_SIM = 20000, BINS = 20;
+  var dSlider = document.getElementById('dSlider');
+  var nSlider = document.getElementById('nSlider');
+  var dVal = document.getElementById('dVal');
+  var nVal = document.getElementById('nVal');
+  var canvas = document.getElementById('chart');
+  var ctx = canvas.getContext('2d');
+
+  function simulate(d, n) {
+    var df = 2 * n - 2;
+    var ncp = d * Math.sqrt(n / 2);
+    var counts = new Array(BINS).fill(0);
+    var sig = 0, sig01 = 0, ps = [];
+    for (var i = 0; i < N_SIM; i++) {
+      var z = randn() + ncp;
+      var chi2 = 2 * randGamma(df / 2);
+      var t = z / Math.sqrt(chi2 / df);
+      var p = pFromT(t, df);
+      if (p < 0) p = 0; if (p > 1) p = 1;
+      var b = Math.min(BINS - 1, Math.floor(p * BINS));
+      counts[b]++;
+      if (p < 0.05) sig++;
+      if (p < 0.01) sig01++;
+      ps.push(p);
+    }
+    ps.sort(function (a, b2) { return a - b2; });
+    return { counts: counts, power: sig / N_SIM, p01: sig01 / N_SIM, median: ps[Math.floor(N_SIM / 2)] };
+  }
+
+  function draw(res) {
+    var W = canvas.width, H = canvas.height;
+    var padL = 46, padR = 12, padT = 14, padB = 38;
+    var plotW = W - padL - padR, plotH = H - padT - padB;
+    ctx.clearRect(0, 0, W, H);
+    var dens = res.counts.map(function (c) { return c / (N_SIM * (1 / BINS)); });
+    var maxD = Math.max(1.25, Math.max.apply(null, dens) * 1.12);
+    function X(p) { return padL + p * plotW; }
+    function Y(v) { return padT + plotH - (v / maxD) * plotH; }
+    // gridlines + y labels
+    ctx.font = '11px sans-serif'; ctx.fillStyle = '#888'; ctx.strokeStyle = '#eee';
+    ctx.textAlign = 'right';
+    var step = maxD > 6 ? 2 : (maxD > 3 ? 1 : 0.5);
+    for (var gv = 0; gv <= maxD; gv += step) {
+      ctx.beginPath(); ctx.moveTo(padL, Y(gv)); ctx.lineTo(W - padR, Y(gv)); ctx.stroke();
+      ctx.fillText(gv.toFixed(step < 1 ? 1 : 0), padL - 6, Y(gv) + 4);
+    }
+    // bars
+    var bw = plotW / BINS;
+    for (var i = 0; i < BINS; i++) {
+      var pStart = i / BINS;
+      ctx.fillStyle = pStart < 0.05 ? '#e56b9f' : '#f3c3d6';
+      ctx.fillRect(X(pStart) + 0.5, Y(dens[i]), bw - 1, Y(0) - Y(dens[i]));
+    }
+    // H0 uniform line (density = 1)
+    ctx.strokeStyle = '#666'; ctx.setLineDash([6, 4]); ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(padL, Y(1)); ctx.lineTo(W - padR, Y(1)); ctx.stroke();
+    ctx.setLineDash([]); ctx.lineWidth = 1;
+    ctx.fillStyle = '#666'; ctx.textAlign = 'left';
+    ctx.fillText('帰無仮説が正しいとき（平らな線）', padL + 8, Y(1) - 6);
+    // alpha boundary
+    ctx.strokeStyle = '#b5446e'; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(X(0.05), padT); ctx.lineTo(X(0.05), Y(0)); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#b5446e'; ctx.textAlign = 'left';
+    ctx.fillText('0.05', X(0.05) + 4, padT + 12);
+    // axes
+    ctx.strokeStyle = '#bbb';
+    ctx.beginPath(); ctx.moveTo(padL, padT); ctx.lineTo(padL, Y(0)); ctx.lineTo(W - padR, Y(0)); ctx.stroke();
+    ctx.fillStyle = '#888'; ctx.textAlign = 'center';
+    for (var px = 0; px <= 1.0001; px += 0.1) {
+      ctx.fillText(px.toFixed(1), X(px), Y(0) + 16);
+    }
+    ctx.fillText('p値', padL + plotW / 2, Y(0) + 32);
+    ctx.save();
+    ctx.translate(13, padT + plotH / 2); ctx.rotate(-Math.PI / 2);
+    ctx.fillText('密度', 0, 0);
+    ctx.restore();
+  }
+
+  var timer = null;
+  function update() {
+    var d = parseFloat(dSlider.value);
+    var n = parseInt(nSlider.value, 10);
+    dVal.textContent = d.toFixed(2);
+    nVal.textContent = n;
+    document.querySelectorAll('.presets button').forEach(function (b) {
+      b.classList.toggle('active', Math.abs(parseFloat(b.dataset.d) - d) < 0.001);
+    });
+    var res = simulate(d, n);
+    draw(res);
+    document.getElementById('power').textContent = (res.power * 100).toFixed(1) + '%';
+    document.getElementById('medianP').textContent = res.median < 0.001 ? '<0.001' : res.median.toFixed(3);
+    document.getElementById('pUnder01').textContent = (res.p01 * 100).toFixed(1) + '%';
+  }
+  function schedule() {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(update, 60);
+  }
+  dSlider.addEventListener('input', schedule);
+  nSlider.addEventListener('input', schedule);
+  document.querySelectorAll('.presets button').forEach(function (b) {
+    b.addEventListener('click', function () { dSlider.value = b.dataset.d; update(); });
+  });
+  document.getElementById('rerun').addEventListener('click', update);
+  update();
+})();
+</script>
+</body>
+</html>
